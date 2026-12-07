@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>TSC 商品標籤列印工具 v2</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root{--ink:#1d2b2a;--mut:#667;--line:#d5dad8;--acc:#1f6f5c;--bg:#f3f5f4}
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:"Microsoft JhengHei","PingFang TC",Arial,sans-serif;color:var(--ink);background:var(--bg)}
+  .ui{max-width:980px;margin:0 auto;padding:20px}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:var(--mut);font-size:13px;margin-bottom:16px}
+  .grid{display:grid;grid-template-columns:1fr 300px;gap:16px}
+  @media(max-width:820px){.grid{grid-template-columns:1fr}}
+  .card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:16px}
+  .card h2{font-size:15px;margin:0 0 10px}
+  table{width:100%;border-collapse:collapse}
+  th{font-size:12px;color:var(--mut);text-align:left;font-weight:600;padding:0 6px 6px}
+  td{padding:3px 4px}
+  input,select,textarea{font:inherit;padding:7px 8px;border:1px solid var(--line);border-radius:6px;width:100%;background:#fff}
+  input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+  button{font:inherit;padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:#fff;cursor:pointer}
+  button.pri{background:var(--acc);color:#fff;border-color:var(--acc);font-weight:600}
+  button.del{padding:6px 9px;color:#a33}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .set input[type=checkbox]{width:auto;justify-self:start;transform:scale(1.4);margin-left:6px}
+  .set{display:grid;grid-template-columns:1fr 90px;gap:8px 10px;align-items:center;font-size:13px}
+  .note{font-size:12.5px;color:var(--mut);line-height:1.7;margin-top:10px}
+  .note b{color:var(--ink)}
+  #preview{display:flex;gap:14px;flex-wrap:wrap}
+  .pv{background:#fff;border:1px dashed #999;width:75mm;height:45mm;position:relative;overflow:hidden}
+  .pv .zoom{transform:scale(3);transform-origin:0 0;width:25mm;height:15mm;position:relative}
+  .pvcap{font-size:12px;color:var(--mut);margin-top:4px}
+  .ct,.ci{display:none}
+  .m-text .ct,.m-image .ci{display:table-cell}
+  .m-price .cn,.m-price .cc,.m-text .cn,.m-text .cc,.m-text .cp,.m-image .cn,.m-image .cc,.m-image .cp{display:none}
+  .ct textarea{min-height:0;font-family:inherit;font-size:14px}
+  .fname{font-size:12px;color:var(--mut);margin-top:4px;word-break:break-all}
+  textarea{min-height:90px;font-family:Consolas,monospace;font-size:13px}
+
+  /* ===== 標籤本身（螢幕預覽與列印共用）===== */
+  .label{position:relative;overflow:hidden;background:#fff;color:#000;font-family:Arial,"Microsoft JhengHei",sans-serif}
+  .label .inner{position:absolute;width:25mm;height:15mm;text-align:center;color:#000;transform-origin:50% 50%}
+  .label .nm{position:absolute;left:0;right:0;top:.6mm;font-size:2.1mm;line-height:2.2mm;font-weight:600}
+  .label .pr{position:absolute;left:0;right:0;top:2.8mm;font-weight:800;white-space:nowrap}
+  .label .bc{position:absolute;left:0;right:0;display:flex;justify-content:center}
+  .label .bc svg{display:block}
+  .label .cd{position:absolute;left:0;right:0;font-size:2.1mm;line-height:2.2mm;font-weight:600}
+  .label.test .inner{border:.25mm solid #000}
+  .label.test .cross{position:absolute;left:0;top:0;width:100%;height:100%;
+    background:linear-gradient(#000,#000) center/100% .15mm no-repeat,linear-gradient(#000,#000) center/.15mm 100% no-repeat}
+
+  #printArea{display:none}
+  @media print{
+    body{background:#fff}
+    .ui{display:none!important}
+    #printArea{display:block}
+    #printArea .label{break-after:page;page-break-after:always}
+    #printArea .label:last-child{break-after:auto;page-break-after:auto}
+  }
+</style>
+<style id="pageStyle">@page{size:25mm 15mm;margin:0}</style>
+</head>
+<body>
+<div class="ui">
+  <h1>TSC 商品標籤列印工具</h1>
+  <div class="sub">TSC TDP-225（203 DPI）｜標籤 25mm × 15mm 橫向｜Code 128 條碼</div>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>標籤內容</h2>
+        <div class="row" style="margin:0 0 12px;align-items:center">
+          <label for="mode" style="font-size:13px">標籤類型</label>
+          <select id="mode" style="width:200px"><option value="full">完整標籤（含條碼）</option><option value="price">純價錢</option><option value="text">文字／Emoji</option><option value="image">圖片</option></select>
+        </div>
+        <table>
+          <thead><tr><th class="cn" style="width:120px">商品</th><th class="cp" style="width:90px">價格 (HK$)</th><th class="cc">編號（留空自動產生）</th><th class="ct">文字（Enter 換行，可貼上 emoji）</th><th class="ci">圖片</th><th style="width:70px">數量</th><th style="width:44px"></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="row">
+          <button id="add">＋ 新增一行</button>
+          <button id="clear">清空</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>批量匯入（Excel／CSV）</h2>
+        <div class="note" style="margin-top:0">在 Excel 選取四欄：<b>商品、價格、編號、數量</b>（編號、數量可留空），複製後貼到下面，再按「套用」。商品欄填 Cloth 或 Zakka。</div>
+        <textarea id="paste" placeholder="Cloth	150	CL150	20&#10;Zakka	250		10"></textarea>
+        <div class="row">
+          <button id="applyPaste">套用貼上的內容</button>
+          <button id="csvBtn">選擇 CSV 檔案</button>
+          <input type="file" id="csv" accept=".csv,.txt" style="display:none">
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>預覽（放大 3 倍）</h2>
+        <div id="preview"></div>
+        <h2 style="margin-top:16px">原尺寸（1:1）</h2>
+        <div id="preview1" style="display:flex;gap:12px;flex-wrap:wrap"></div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <h2>列印</h2>
+        <div class="row" style="margin-top:0">
+          <button class="pri" id="printAll" style="flex:1">列印全部標籤</button>
+        </div>
+        <div class="row">
+          <button id="printTest" style="flex:1">列印校正標籤（2 張）</button>
+        </div>
+        <div class="note" id="total"></div>
+      </div>
+
+      <div class="card">
+        <h2>選項</h2>
+        <div class="set">
+          <label for="mark">右上角記號 '</label><input id="mark" type="checkbox">
+          <label for="pf">價格／文字字體</label>
+          <select id="pf"><option value="bold">粗體</option><option value="reg">標準</option><option value="light">幼體</option></select>
+          <label for="ox">左右移動 mm（＋向右）</label><input id="ox" type="number" step="0.25" value="0">
+          <label for="oy">上下移動 mm（＋向下）</label><input id="oy" type="number" step="0.25" value="0">
+          <label for="pp">純價錢字高 mm</label><input id="pp" type="number" step="0.5" min="3" max="12" value="7">
+          <label for="ps">價格字高 mm</label><input id="ps" type="number" step="0.1" min="2" max="6" value="4.6">
+          <label for="bh">條碼高度 mm</label><input id="bh" type="number" step="0.1" min="2" max="7" value="5">
+          <label for="tx">文字字高 mm（上限）</label><input id="tx" type="number" step="0.5" min="2" max="14" value="8">
+          <label for="dm" title="照片用抖動，Logo 或線條圖用黑白">圖片處理（照片用抖動）</label>
+          <select id="dm"><option value="dither">抖動</option><option value="thresh">黑白</option></select>
+          <label for="th">黑白門檻 0–255</label><input id="th" type="number" step="10" min="0" max="255" value="140">
+          <label for="lead">開頭空走標籤數</label><input id="lead" type="number" step="1" min="0" max="3" value="0">
+        </div>
+        <div class="note">設定會自動記住。先印「校正標籤」，看方框有沒有貼齊標籤四邊，再用上面數值調整。</div>
+      </div>
+
+      <div class="card">
+        <h2>列印前必做</h2>
+        <div class="note" style="margin-top:0">
+          <b>1. TSC 驅動程式</b>（印表機內容 → 偏好設定）<br>
+          紙張尺寸：25 × 15 mm（用「新增」自訂）<br>
+          紙張類型：<b>Labels with gaps</b>（有間隙標籤）<br>
+          方向：Portrait／橫向都試，以校正標籤為準；縮放 100%<br>
+          <b>2. 瀏覽器列印視窗</b>（Chrome／Edge）<br>
+          印表機：TSC TDP-225<br>
+          紙張尺寸：25 × 15 mm<br>
+          邊界：<b>無</b>｜縮放：<b>100%</b>（不要選「配合頁面」）<br>
+          取消勾選「頁首及頁尾」「背景圖形」都可以
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="printArea"></div>
+
+<script>
+/* ---------- Code 128 (Code Set B) ---------- */
+const PAT=["212222","222122","222221","121223","121322","131222","122213","122312","132212","221213","221312","231212","112232","122132","122231","113222","123122","123221","223211","221132","221231","213212","223112","312131","311222","321122","321221","312212","322112","322211","212123","212321","232121","111323","131123","131321","112313","132113","132311","211313","231113","231311","112133","112331","132131","113123","113321","133121","313121","211331","231131","213113","213311","213131","311123","311321","331121","312113","312311","332111","314111","221411","431111","111224","111422","121124","121421","141122","141221","112214","112412","122114","122411","142112","142211","241211","221114","413111","241112","134111","111242","121142","121241","114212","124112","124211","411212","421112","421211","212141","214121","412121","111143","111341","131141","114113","114311","411113","411311","113141","114131","311141","411131","211412","211214","211232","2331112"];
+function code128(text){
+  // 全數字且偶數位（4 位以上）用 Code C，條碼更短；其餘用 Code B
+  let vals;
+  if(/^\d{4,}$/.test(text)&&text.length%2===0){vals=[105];for(let i=0;i<text.length;i+=2)vals.push(+text.slice(i,i+2))}
+  else{vals=[104];for(const ch of text){const c=ch.charCodeAt(0);vals.push(c>=32&&c<=126?c-32:0)}}
+  let sum=vals[0];for(let i=1;i<vals.length;i++)sum+=i*vals[i];
+  vals.push(sum%103,106);
+  let bars=[];
+  for(const v of vals)bars.push(...PAT[v].split('').map(Number));
+  return bars; // 交替：條、空、條、空…
+}
+// 每個模組佔幾個點（203 DPI：1 點 = 0.125mm）
+function barcodeDots(total){
+  // 固定 2 點（0.25mm）；編號太長會超出標籤時才自動縮細
+  if(total*2<=192)return 2;
+  if(total*1.5<=192)return 1.5;
+  return 1;
+}
+function barcodeInfo(text){
+  const bars=code128(text), total=bars.reduce((a,b)=>a+b,0), d=barcodeDots(total);
+  const dots=Math.round(total*d);
+  return {bars,total,d,dots,w:dots*0.125,left:Math.floor((200-dots)/2)*0.125};
+}
+function barcodeSVG(text,heightMM){
+  const {bars,d,dots}=barcodeInfo(text);
+  let x=0,rects='';
+  bars.forEach((w,i)=>{const a=Math.round(x*d),b=Math.round((x+w)*d);if(i%2===0)rects+=`<rect x="${a}" y="0" width="${b-a}" height="1"/>`;x+=w});
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dots} 1" preserveAspectRatio="none" shape-rendering="crispEdges" style="width:${(dots*0.125).toFixed(3)}mm;height:${heightMM}mm" fill="#000">${rects}</svg>`;
+}
+
+/* ---------- 資料 ---------- */
+const PREFIX={Cloth:'CL',Zakka:'ZK'};
+let rows=[{name:'Cloth',price:150,code:'',qty:1}];
+const S={v:2,tx:8,dm:'dither',th:140,mark:false,mode:'full',pf:'bold',pp:7,lead:0,rot:0,pg:'L',ox:0,oy:0,ps:4.6,bh:5,bm:'auto'};
+const $=id=>document.getElementById(id);
+function load(){try{const s=JSON.parse(localStorage.getItem('tscLabelSet')||'{}');if(!s.v){delete s.bh}Object.assign(S,s);S.v=2}catch(e){}
+  S.rot=0;S.pg='L';
+  try{const r=JSON.parse(localStorage.getItem('tscLabelRows')||'null');if(r&&r.length)rows=r}catch(e){}}
+function save(){try{localStorage.setItem('tscLabelSet',JSON.stringify(S));localStorage.setItem('tscLabelRows',JSON.stringify(rows.map(r=>{const {_el,_id,imgName,...o}=r;return o})))}catch(e){}}
+const prefixOf=n=>PREFIX[n]||((String(n||'').match(/[A-Za-z]/g)||[]).slice(0,2).join('').toUpperCase())||'XX';
+const autoCode=r=>r.code&&r.code.trim()?r.code.trim():(prefixOf(r.name)+String(r.price||'').replace(/\D/g,'').padStart(3,'0'));
+const isCustom=r=>!!r.custom||(r.name!=='Cloth'&&r.name!=='Zakka');
+
+/* ---------- 標籤 HTML ---------- */
+let idc=0; const bmCache=new Map();
+const FAM="'Segoe UI','Microsoft JhengHei','PingFang TC','Noto Sans TC',Arial,'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
+function mkCanvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+const EMO_RE=/(\p{Extended_Pictographic}(?:\uFE0F|[\u{1F3FB}-\u{1F3FF}]|\u200D\p{Extended_Pictographic}\uFE0F?)*)/gu;
+function segLine(line){
+  return line.split(EMO_RE).map((t,i)=>({t,emoji:i%2===1&&!(t.length===1&&t.codePointAt(0)<0x1F000)})).filter(x=>x.t);
+}
+function textCanvas(text){
+  const k=4,W=200*k,H=120*k,c=mkCanvas(W,H),g=c.getContext('2d');
+  const eo=mkCanvas(W,H),e=eo.getContext('2d');           // emoji 另畫在透明畫布上
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  const lines=String(text).split('\n').map(segLine), wt=S.pf==='light'?300:S.pf==='reg'?400:700;
+  let size=(+S.tx||8)*8*k;
+  const setF=()=>{g.font=e.font=`${wt} ${size}px ${FAM}`};
+  const lw=l=>l.reduce((a,x)=>a+g.measureText(x.t).width,0);
+  const widest=()=>{setF();return Math.max(...lines.map(lw))};
+  while(size>6*k&&(widest()>W-16*k||lines.length*size*1.2>H-8*k))size*=0.95;
+  setF();g.fillStyle=e.fillStyle='#000';g.textAlign=e.textAlign='left';g.textBaseline=e.textBaseline='middle';
+  const lh=size*1.2,y0=H/2-(lines.length-1)*lh/2;
+  lines.forEach((l,i)=>{let x=(W-lw(l))/2;l.forEach(x2=>{(x2.emoji?e:g).fillText(x2.t,x,y0+i*lh);x+=g.measureText(x2.t).width})});
+  // emoji：熱感應只能印黑白，所以改成「外框線＋顏色較深的部分」，淺色（如黃色臉）留白
+  const ed=e.getImageData(0,0,W,H).data,mask=new Uint8Array(W*H);let any=false;
+  for(let i=0;i<W*H;i++)if(ed[i*4+3]>=128){mask[i]=1;any=true}
+  if(any){
+    const r=Math.round(1.4*k),tmp=new Uint8Array(W*H),er=new Uint8Array(W*H);
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){let m=1;for(let d=-r;d<=r&&m;d++){const xx=x+d;if(xx<0||xx>=W||!mask[y*W+xx])m=0}tmp[y*W+x]=m}
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){let m=1;for(let d=-r;d<=r&&m;d++){const yy=y+d;if(yy<0||yy>=H||!tmp[yy*W+x])m=0}er[y*W+x]=m}
+    const gd=g.getImageData(0,0,W,H),gp=gd.data,th=+S.th;
+    for(let i=0;i<W*H;i++)if(mask[i]){
+      const a=ed[i*4+3]/255,lum=0.299*(ed[i*4]*a+255*(1-a))+0.587*(ed[i*4+1]*a+255*(1-a))+0.114*(ed[i*4+2]*a+255*(1-a));
+      const v=(!er[i]||lum<th)?0:255;gp[i*4]=gp[i*4+1]=gp[i*4+2]=v;gp[i*4+3]=255;
+    }
+    g.putImageData(gd,0,0);
+  }
+  return c;
+}
+function imgCanvas(im){
+  const W=200,H=120,c=mkCanvas(W,H),g=c.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);g.imageSmoothingQuality='high';
+  const sc=Math.min((W-4)/im.width,(H-4)/im.height),w=im.width*sc,h=im.height*sc;
+  g.drawImage(im,(W-w)/2,(H-h)/2,w,h);
+  return c;
+}
+// 轉成 200×120（25×15mm，203DPI 每點 0.125mm）的純黑白點陣
+function toBitmapURL(src,dither){
+  const W=200,H=120,c=mkCanvas(W,H),g=c.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);g.imageSmoothingQuality='high';g.drawImage(src,0,0,W,H);
+  const d=g.getImageData(0,0,W,H),px=d.data,gray=new Float32Array(W*H),th=+S.th;
+  for(let i=0;i<W*H;i++)gray[i]=0.299*px[i*4]+0.587*px[i*4+1]+0.114*px[i*4+2];
+  if(dither){
+    const adj=128-th;
+    for(let i=0;i<W*H;i++)gray[i]=Math.max(0,Math.min(255,gray[i]+adj));
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      const i=y*W+x,o=gray[i],n=o<128?0:255,e=o-n;gray[i]=n;
+      if(x+1<W)gray[i+1]+=e*7/16;
+      if(y+1<H){if(x>0)gray[i+W-1]+=e*3/16;gray[i+W]+=e*5/16;if(x+1<W)gray[i+W+1]+=e*1/16}
+    }
+  }
+  for(let i=0;i<W*H;i++){const v=dither?gray[i]:(gray[i]<th?0:255);px[i*4]=px[i*4+1]=px[i*4+2]=v;px[i*4+3]=255}
+  g.putImageData(d,0,0);
+  return c.toDataURL('image/png');
+}
+function bitmapURL(r){
+  let key,make;
+  if(S.mode==='text'){
+    const t=String(r.text||''); if(!t.trim())return '';
+    key=['t',t,S.tx,S.th,S.pf].join('|'); make=()=>toBitmapURL(textCanvas(t),false);
+  }else{
+    if(!r._el)return '';
+    r._id=r._id||++idc;
+    key=['i',r._id,S.th,S.dm].join('|'); make=()=>toBitmapURL(imgCanvas(r._el),S.dm==='dither');
+  }
+  if(!bmCache.has(key)){if(bmCache.size>60)bmCache.clear();bmCache.set(key,make())}
+  return bmCache.get(key);
+}
+function bitmapBody(r){
+  const u=bitmapURL(r);
+  return u?`<img src="${u}" alt="" style="position:absolute;left:0;top:0;width:25mm;height:15mm;image-rendering:pixelated">`:'';
+}
+function priceStyle(size){
+  const f=S.pf==='light'?"font-family:'Segoe UI','Helvetica Neue',Arial,sans-serif;font-weight:300"
+        :S.pf==='reg'?"font-family:Arial,'Helvetica Neue',sans-serif;font-weight:400"
+        :"font-family:Arial,sans-serif;font-weight:800";
+  return `${f};font-size:${(+size).toFixed(2)}mm`;
+}
+function pureBody(r){
+  const digits=String(r.price).length;
+  let size=+S.pp||7; const w=size*0.556*(digits+0.5); if(w>23)size=size*23/w;
+  const lh=size*0.74, top=((15-lh)/2).toFixed(2);
+  return `<div class="pr" style="top:${top}mm;${priceStyle(size)};line-height:${lh.toFixed(2)}mm"><span style="font-size:${(size/2).toFixed(2)}mm;display:inline-block;vertical-align:top;line-height:.85">$</span>${esc(String(r.price))}</div>`;
+}
+function labelHTML(r,opts={}){
+  const rot=+S.rot, vertical=(S.pg==='P');
+  const W=vertical?15:25, H=vertical?25:15;
+  const code=autoCode(r);
+  const tr=`translate(${S.ox}mm,${S.oy}mm) rotate(${rot}deg)`;
+  const ix=((W-25)/2).toFixed(3), iy=((H-15)/2).toFixed(3);
+  const bi=barcodeInfo(code), padL=Math.max(0.6,bi.left).toFixed(3);
+  const T0=1.2, lh=S.ps*0.74, bcTop=T0+lh+0.6, cdTop=bcTop+(+S.bh)+0.3;
+  const nm=String(r.name||''), nch=[...nm].length||1, digits=String(r.price).length;
+  const priceW=S.ps*0.556*(digits+0.5), avail=(25-priceW)/2-padL-0.6;
+  let nfs=2.1; if(nch*nfs*0.6>avail) nfs=Math.max(1.4,avail/(nch*0.6));
+  const nmTop=(T0+0.7165*S.ps-0.8715*nfs).toFixed(2);
+  let body=opts.test?`<div class="cross"></div><div class="nm" style="font-size:2.4mm">▲ TOP 上</div>
+    <div class="pr" style="font-size:2.6mm;top:6.2mm">◀ 25mm ▶</div>
+    <div class="nm" style="top:11.6mm;font-size:2.6mm;text-align:left;padding-left:1mm">L</div>
+    <div class="nm" style="top:11.6mm;font-size:2.6mm;text-align:right;padding-right:1mm">R</div>`:`
+    <div class="nm" style="text-align:left;padding-left:${padL}mm;top:${nmTop}mm;font-size:${nfs.toFixed(2)}mm;line-height:${(nfs*1.05).toFixed(2)}mm">${esc(r.name)}</div>
+    <div class="pr" style="top:${T0}mm;${priceStyle(S.ps)};line-height:${lh.toFixed(2)}mm"><span style="font-size:${(S.ps/2).toFixed(2)}mm;display:inline-block;vertical-align:top;line-height:.85">$</span>${esc(String(r.price))}</div>
+    <div class="bc" style="top:${bcTop.toFixed(2)}mm;left:${bi.left.toFixed(3)}mm;right:auto;justify-content:flex-start">${barcodeSVG(code,S.bh)}</div>
+    <div class="cd" style="text-align:left;padding-left:${padL}mm;top:${cdTop.toFixed(2)}mm">${esc(code)}</div>`;
+  if(!opts.test){if(S.mode==='price')body=pureBody(r);else if(S.mode==='text'||S.mode==='image')body=bitmapBody(r);}
+  if(S.mark&&!opts.test)body+=`<div style="position:absolute;right:1.2mm;top:0.4mm;font-size:6mm;line-height:1;font-weight:700;font-family:Arial,sans-serif">'</div>`;
+  return `<div class="label${opts.test?' test':''}" style="width:${W}mm;height:${H}mm"><div class="inner" style="left:${ix}mm;top:${iy}mm;transform:${tr}">${body}</div></div>`;
+}
+function esc(s){return s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+
+/* ---------- 畫面 ---------- */
+function renderRows(){
+  $('rows').innerHTML=rows.map((r,i)=>`<tr>
+    <td class="cn"><select data-i="${i}" data-type="1"><option value="Cloth"${!isCustom(r)&&r.name==='Cloth'?' selected':''}>Cloth</option><option value="Zakka"${!isCustom(r)&&r.name==='Zakka'?' selected':''}>Zakka</option><option value="custom"${isCustom(r)?' selected':''}>自定</option></select>${isCustom(r)?`<input style="margin-top:4px" data-i="${i}" data-k="name" placeholder="輸入商品名稱" value="${esc(r.name||'')}">`:''}</td>
+    <td class="cp"><input data-i="${i}" data-k="price" type="number" min="0" step="1" value="${r.price}"></td>
+    <td class="cc"><input data-i="${i}" data-k="code" placeholder="${esc(autoCode({...r,code:''}))}" value="${esc(r.code||'')}"></td>
+    <td class="ct"><textarea data-i="${i}" data-k="text" rows="2" placeholder="輸入文字或 emoji">${esc(r.text||'')}</textarea></td>
+    <td class="ci"><input type="file" accept="image/*" data-i="${i}" data-img="1"><div class="fname">${r._el?esc(r.imgName||'已選擇圖片'):'尚未選擇圖片'}</div></td>
+    <td><input data-i="${i}" data-k="qty" type="number" min="1" step="1" value="${r.qty}"></td>
+    <td><button class="del" data-del="${i}" title="刪除">✕</button></td></tr>`).join('');
+}
+function renderPreview(){
+  const wrap=$('preview'), vertical=(S.pg==='P');
+  const show=rows.slice(0,4);
+  wrap.innerHTML=show.map(r=>{
+    return `<div><div class="pv" style="width:${(vertical?15:25)*3}mm;height:${(vertical?25:15)*3}mm"><div class="zoom" style="width:${vertical?15:25}mm;height:${vertical?25:15}mm">${labelHTML(r)}</div></div><div class="pvcap">${capOf(r)}｜× ${r.qty}</div></div>`;
+  }).join('')||'<div class="pvcap">尚未有標籤</div>';
+  $('preview1').innerHTML=show.map(r=>`<div style="width:${vertical?15:25}mm;height:${vertical?25:15}mm;position:relative;overflow:hidden;background:#fff;outline:1px dashed #999">${labelHTML(r)}</div>`).join('');
+  const n=rows.reduce((a,r)=>a+(+r.qty||0),0);
+  $('total').innerHTML=`共 <b>${rows.length}</b> 款，<b>${n}</b> 張標籤`+(rows.length>4?`（預覽只顯示前 4 款）`:'');
+}
+const capOf=r=>S.mode==='price'?'$'+esc(String(r.price)):S.mode==='text'?esc(String(r.text||'').replace(/\n/g,' ').slice(0,12)||'（空白）'):S.mode==='image'?esc(r.imgName||'圖片'):esc(r.name)+'｜'+esc(autoCode(r));
+function refresh(){document.querySelector('.card table').className='m-'+S.mode;renderPreview();save()}
+function setPage(){
+  const vertical=(S.pg==='P');
+  $('pageStyle').textContent=`@page{size:${vertical?'15mm 25mm':'25mm 15mm'};margin:0}`;
+}
+
+/* ---------- 事件 ---------- */
+$('rows').addEventListener('input',e=>{
+  const t=e.target,i=+t.dataset.i,k=t.dataset.k; if(k===undefined)return;
+  rows[i][k]=(k==='price'||k==='qty')?(t.value===''?'':+t.value):t.value;
+  if(k==='name'||k==='price'){const c=document.querySelector(`input[data-i="${i}"][data-k="code"]`);c.placeholder=autoCode({...rows[i],code:''})}
+  refresh();
+});
+function handleImg(i,file){
+  if(!file)return;
+  const fr=new FileReader();
+  fr.onload=()=>{const im=new Image();im.onload=()=>{rows[i]._el=im;rows[i].imgName=file.name;rows[i]._id=++idc;renderRows();refresh()};im.src=fr.result};
+  fr.readAsDataURL(file);
+}
+$('rows').addEventListener('change',e=>{const t=e.target;if(t.dataset.img){handleImg(+t.dataset.i,t.files[0]);return}if(!t.dataset.type)return;const i=+t.dataset.i;
+  if(t.value==='custom'){rows[i].custom=true;rows[i].name=''}else{rows[i].custom=false;rows[i].name=t.value}
+  renderRows();refresh()});
+$('rows').addEventListener('click',e=>{const d=e.target.dataset.del;if(d===undefined)return;rows.splice(+d,1);if(!rows.length)rows.push({name:'Cloth',price:0,code:'',qty:1});renderRows();refresh()});
+$('add').onclick=()=>{const l=rows[rows.length-1]||{name:'Cloth',price:0};rows.push({name:l.name,price:l.price,code:'',qty:1});renderRows();refresh()};
+$('clear').onclick=()=>{rows=[{name:'Cloth',price:0,code:'',qty:1}];renderRows();refresh()};
+
+function normName(s){const t=(s||'').trim(),l=t.toLowerCase();if(!t||l==='cloth')return{name:'Cloth'};if(l==='zakka')return{name:'Zakka'};return{name:t,custom:true}}
+function importText(txt){
+  const out=[];
+  txt.split(/\r?\n/).forEach(line=>{
+    if(!line.trim())return;
+    const c=line.includes('\t')?line.split('\t'):line.split(',');
+    const price=parseFloat((c[1]||'').replace(/[^\d.]/g,''));
+    if(isNaN(price))return; // 跳過標題列
+    out.push({...normName(c[0]),price:price,code:(c[2]||'').trim(),qty:Math.max(1,parseInt(c[3])||1)});
+  });
+  if(!out.length){alert('找不到有效資料。請確認每行是：商品、價格、編號、數量');return}
+  rows=out;renderRows();refresh();
+}
+$('applyPaste').onclick=()=>importText($('paste').value);
+$('csvBtn').onclick=()=>$('csv').click();
+$('csv').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('paste').value=r.result;importText(r.result)};r.readAsText(f,'UTF-8')};
+
+['ox','oy','ps','bh','lead','mode','pf','pp','tx','th','dm'].forEach(id=>$(id).addEventListener('input',()=>{S[id]=(id==='pg'||id==='mode'||id==='pf'||id==='dm')?$(id).value:id==='lead'?Math.max(0,Math.min(3,parseInt($(id).value)||0)):id==='rot'?+$(id).value:(parseFloat($(id).value)||0);setPage();refresh()}));
+
+function leaderHTML(){
+  const v=(S.pg==='P'),W=v?15:25,H=v?25:15;
+  return `<div class="label" style="width:${W}mm;height:${H}mm"><div style="position:absolute;left:.4mm;top:.4mm;width:.3mm;height:.3mm;background:#000"></div></div>`.repeat(S.lead||0);
+}
+function doPrint(html){
+  html=leaderHTML()+html;
+  $('printArea').innerHTML=html;setPage();
+  setTimeout(()=>window.print(),60);
+}
+$('printAll').onclick=()=>{
+  let h='';rows.forEach(r=>{const n=Math.max(0,+r.qty||0);for(let i=0;i<n;i++)h+=labelHTML(r)});
+  if(!h){alert('請先輸入數量');return}
+  doPrint(h);
+};
+$('printTest').onclick=()=>doPrint(labelHTML({},{test:true}).repeat(2));
+
+/* ---------- 啟動 ---------- */
+load();
+['ox','oy','ps','bh','lead','mode','pf','pp','tx','th','dm'].forEach(id=>$(id).value=S[id]);
+$('mark').checked=!!S.mark;
+$('mark').addEventListener('change',()=>{S.mark=$('mark').checked;refresh()});
+renderRows();setPage();refresh();
+</script>
+</body>
+</html>

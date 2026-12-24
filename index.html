@@ -29,6 +29,8 @@
   .set{display:grid;grid-template-columns:1fr 90px;gap:8px 10px;align-items:center;font-size:13px}
   .note{font-size:12.5px;color:var(--mut);line-height:1.7;margin-top:10px}
   .note b{color:var(--ink)}
+  .warn{background:#fff6dd;border:1px solid #d9b44a;border-radius:8px;padding:12px 14px;margin-bottom:16px;font-size:14px;line-height:1.7}
+  .warn a{color:var(--acc);font-weight:700}
   #preview{display:flex;gap:14px;flex-wrap:wrap}
   .pv{background:#fff;border:1px dashed #999;width:75mm;height:45mm;position:relative;overflow:hidden}
   .pv .zoom{transform:scale(3);transform-origin:0 0;width:25mm;height:15mm;position:relative}
@@ -67,6 +69,7 @@
 <div class="ui">
   <h1>TSC 商品標籤列印工具</h1>
   <div class="sub">TSC TDP-225（203 DPI）｜標籤 25mm × 15mm 橫向｜Code 128 條碼</div>
+  <div class="warn"><b>條碼標籤請勿用本網頁列印。</b>瀏覽器列印會令條碼線條走樣，可能掃不到。請下載 <a href="TSC_label_printer.bat" download>TSC_label_printer.bat</a>，在接駁打印機的 Windows 電腦雙擊開啟。純價錢、文字及圖片標籤可照常在本網頁列印。</div>
 
   <div class="grid">
     <div>
